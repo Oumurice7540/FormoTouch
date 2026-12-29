@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>指界 FormoTouch｜離線洗衣機練習面板</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0d1d29;color:#fff;font:18px/1.55 "Microsoft JhengHei",sans-serif;display:flex;min-height:100svh;align-items:center;justify-content:center;gap:5vw;padding:3vh 3vw}
+main{width:min(57vw,91svh);flex:none;aspect-ratio:1;background:#182631;outline:3px solid #829baa;border-radius:1%;position:relative;container-type:inline-size}
+header{position:absolute;left:17%;width:66%;height:17%;display:grid;place-items:center;text-align:center;font-weight:bold;color:#90f3d8;font-size:7.5cqw}
+button,select{font:inherit;border:0;cursor:pointer;border-radius:10px;padding:.6em .8em;background:#264053;color:white;font-weight:bold;touch-action:manipulation}
+main button{position:absolute;width:44%;height:24%;color:#102030;background:#eef4f7;font-size:9cqw;padding:0;border-radius:2cqw;white-space:nowrap}
+main button:nth-of-type(odd){left:4%}main button:nth-of-type(even){left:52%}
+main button:nth-of-type(-n+2){top:18%}
+main button:nth-of-type(3),main button:nth-of-type(4){top:45%}
+main button:nth-of-type(n+5){top:72%}
+button:focus-visible,select:focus-visible{outline:5px solid #ffda33;outline-offset:3px}
+button:active{transform:scale(.98)}
+aside{width:min(32vw,415px)}
+b,h1{color:#ffda33}h1{font-size:1.7em;line-height:1.2}p{color:#c6d9df}
+#go{background:#ffda33;color:#0d1d29}
+label{display:block;margin:1em 0}
+#log{min-height:3.3em;color:#90f3d8}
+@media(max-aspect-ratio:1/1){body{flex-direction:column}main,aside{width:92vw}}
+</style>
+<main aria-label="模擬面板">
+<header id="status" aria-live="polite">目前待機</header>
+<button>標準</button><button>快洗</button><button>柔洗</button><button>脫水</button><button>定時</button><button>取消</button>
+</main>
+<aside><b>指界　FormoTouch  1.5</b><h1>洗衣機練習面板</h1>
+<p>將按鍵和外框放入鏡頭，移開手後掃描。選好目標，再讓食指從下方靠近。轉動手機時，觀察按鍵框是否跟著移動。此頁不會啟動設備。</p>
+<label>測試組別　<select id="group"><option>D 完整導引</option><option>A 無輔助</option><option>B 文字朗讀</option><option>C 基礎導引</option></select></label>
+<label>目標按鍵　<select id="goal"><option>快洗</option><option>標準</option><option>柔洗</option><option>脫水</option><option>定時</option></select></label>
+<button id="go">開始計時</button> <button id="reset">回到待機</button>
+<p id="log" role="status">自由練習中，尚未記錄。</p>
+<button id="csv">下載本次 CSV</button>
+<p style="font-size:.82em">組別只供記錄，需由觀察員安排輔助條件。每回合記錄第一次點按或中止。重新整理會清空紀錄。</p></aside>
+<script>
+const el=id=>document.getElementById(id);
+let trial=null;
+const rows=[['trial','group','goal','first_press','hit','elapsed_ms','x_norm','y_norm']];
+function message(s){el('log').textContent=s}
+function finish(button,event){
+ if(!trial)return;
+ const ms=Math.round(performance.now()-trial.start);
+ const b=document.querySelector('main').getBoundingClientRect();
+ const coords=event&&event.detail>0?[(event.clientX-b.left)/b.width,(event.clientY-b.top)/b.height]:['',''];
+ const hit=button===trial.goal;
+ rows.push([rows.length,trial.group,trial.goal,button||'abort',Number(hit),ms,...coords]);
+ message('第 '+(rows.length-1)+' 回合，'+(button?(hit?'命中':'未命中')+'，首按「'+button+'」':'已中止')+'，耗時 '+(ms/1000).toFixed(2)+' 秒。');
+ trial=null;
+ el('goal').disabled=el('group').disabled=el('go').disabled=false;
+}
+el('go').onclick=()=>{
+ el('status').textContent='目前待機';
+ trial={goal:el('goal').value,group:el('group').value[0],start:performance.now()};
+ el('goal').disabled=el('group').disabled=el('go').disabled=true;
+ message('計時中，請選擇「'+trial.goal+'」。');
+};
+el('reset').onclick=()=>{el('status').textContent='目前待機';finish(null,null)};
+for(const key of document.querySelectorAll('main button'))key.onclick=e=>{
+ el('status').textContent='目前'+key.textContent;finish(key.textContent,e);
+};
+el('csv').onclick=()=>{
+ if(rows.length===1){message('目前沒有完成的回合。');return}
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(row=>row.join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+ a.download='FormoTouch-trials.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+</script>
+</html>

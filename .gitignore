@@ -1,0 +1,17 @@
+.gradle/
+.kotlin/
+.idea/
+**/build/
+local.properties
+.codex-attachments/
+tmp/
+*.jks
+*.keystore
+*.properties.local
+.env*
+*.apk
+*.csv
+*.iml
+__pycache__/
+output/pdf/
+output/*.zip

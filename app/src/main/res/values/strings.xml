@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">指界 FormoTouch</string>
+    <string name="scan_panel">掃描面板</string>
+    <string name="stop_guidance">停止導引</string>
+    <string name="debug_overlay">除錯圖層</string>
+    <string name="recalibrate_tilt">校正水平</string>
+    <string name="camera_permission_title">需要相機權限</string>
+    <string name="camera_permission_rationale">指界 FormoTouch 僅於本機離線辨識面板文字與食指位置，絕不上傳任何影像。請授予相機權限以開始無障礙觸控導引。</string>
+    <string name="grant_camera_permission">授予相機權限</string>
+</resources>

@@ -1,0 +1,6 @@
+指界 FormoTouch｜離線自適應無障礙觸控導引系統
+FormoTouch | Offline Guidance for Flat Touch Panels
+
+視障者能聽見洗衣機上有哪些按鍵，卻難以知道指尖離「快洗」還有多遠。指界用 Android 手機離線辨識中文、追蹤面板與食指，以短語音、提示音和震動引導移動。定位不穩時暫停，移手後再核對狀態文字。使用者可先在模擬面板練習，全程無須改裝家電。
+
+Hearing a list of keys does not tell you where to tap. FormoTouch reads Chinese labels offline and tracks the panel and fingertip on Android. Speech, tones and vibration guide movement. Uncertain tracking pauses guidance. A status check helps avoid repeat taps.
