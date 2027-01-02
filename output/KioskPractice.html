@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>指界 FormoTouch 2.0｜3 步驟動態多頁 Kiosk＋FormoTag 四角微標記練習站</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#091521;color:#fff;font:17px/1.5 "Microsoft JhengHei",sans-serif;display:flex;min-height:100svh;align-items:center;justify-content:center;gap:4vw;padding:2.5vh 3vw}
+main{width:min(58vw,92svh);flex:none;aspect-ratio:1;background:#0f1d2c;outline:3px solid #6b8ca3;border-radius:1.4%;position:relative;container-type:inline-size;overflow:hidden}
+.tag{position:absolute;width:10%;aspect-ratio:1;background:#fff;padding:1.2%;z-index:20;box-shadow:0 0 0 2px #fff}
+.tag svg{width:100%;height:100%;display:block}
+.t0{top:1.5%;left:1.5%}.t1{top:1.5%;right:1.5%}.t2{bottom:1.5%;right:1.5%}.t3{bottom:1.5%;left:1.5%}
+main.no-tags .tag{display:none}
+header{position:absolute;left:14%;width:72%;top:2%;height:17%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+#stepTitle{color:#ffda33;font-size:4.2cqw;font-weight:800}
+#status{color:#90f3d8;font-size:5.6cqw;font-weight:800}
+.grid{position:absolute;left:6%;right:6%;top:21%;bottom:13%;display:grid;grid-template-columns:1fr 1fr;gap:3.2cqw}
+.grid button{border:0;border-radius:2.2cqw;background:#eef4f7;color:#102030;font:800 6.2cqw/1.15 "Microsoft JhengHei",sans-serif;cursor:pointer;touch-action:manipulation}
+.grid button.risk{background:#ffe2e0;color:#991b1b}
+.grid button:active{transform:scale(.98)}
+#popup{position:absolute;inset:18% 8% 14% 8%;background:#fff8e1;color:#1e293b;border:4px solid #ea580c;border-radius:2.5cqw;z-index:15;display:none;flex-direction:column;align-items:center;justify-content:center;padding:4cqw;text-align:center;box-shadow:0 18px 40px rgba(0,0,0,.6)}
+#popup.show{display:flex}
+#popup h2{margin:0 0 2cqw;color:#c2410c;font-size:5.5cqw}
+#popup p{margin:0 0 3.5cqw;font-size:4cqw}
+#popupClose{border:0;border-radius:2cqw;background:#0f766e;color:#fff;font:800 5.5cqw/1 "Microsoft JhengHei",sans-serif;padding:3cqw 6cqw;cursor:pointer}
+aside{width:min(34vw,430px)}
+b,h1{color:#ffda33}h1{font-size:1.55em;line-height:1.25;margin:.2em 0 .4em}p{color:#c6d9df;font-size:.93em}
+button,select{font:inherit;border:0;cursor:pointer;border-radius:10px;padding:.5em .8em;background:#264053;color:#fff;font-weight:700}
+button.primary{background:#ffda33;color:#0d1d29}
+button.warn{background:#d97706;color:#fff}
+label{display:block;margin:.75em 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:.6em 0}
+#log{min-height:3em;color:#90f3d8}
+@media(max-aspect-ratio:1/1){body{flex-direction:column}main,aside{width:92vw}}
+</style>
+<main id="kiosk" aria-label="動態多頁 Kiosk 模擬面板">
+  <div class="tag t0" data-tag="0" title="FormoTag ID 0 (TL)"></div>
+  <div class="tag t1" data-tag="1" title="FormoTag ID 1 (TR)"></div>
+  <div class="tag t2" data-tag="2" title="FormoTag ID 2 (BR)"></div>
+  <div class="tag t3" data-tag="3" title="FormoTag ID 3 (BL)"></div>
+  <header>
+    <div id="stepTitle">醫院非交易報到取號機 · 步驟 1/3</div>
+    <div id="status" aria-live="polite">目前待機</div>
+  </header>
+  <div class="grid" id="buttons"></div>
+  <div id="popup" role="dialog" aria-label="突發促銷彈窗">
+    <h2>限時優惠加購彈窗</h2>
+    <p>加購 39 元薯條？（用來測試 FormoTouch 50ms Drift Check 自動降級重定位）</p>
+    <button id="popupClose" type="button">關閉彈窗</button>
+  </div>
+</main>
+<aside>
+  <b>指界 FormoTouch 2.0</b>
+  <h1>動態多頁 Kiosk 實測站</h1>
+  <p>四角落內建標準 OpenCV ArUco（DICT_4X4_50 ID 0～3）微定位角標，可供手機鏡頭實測 6DoF 四角內插（有標記 vs. 無標記保底）與突發彈窗 Drift Check。</p>
+  <label>模擬機台
+    <select id="scenario">
+      <option value="clinic">3 步驟醫院報到取號機 (clinic-checkin-v1)</option>
+      <option value="dining">3 步驟連鎖餐飲點餐機 (kiosk-order-v1)</option>
+    </select>
+  </label>
+  <div class="row">
+    <button id="toggleTags" type="button">隱藏四角微標記（測無標記）</button>
+    <button id="togglePopup" class="warn" type="button">觸發突發彈窗 (Drift)</button>
+  </div>
+  <label>三方對照組別
+    <select id="group">
+      <option value="FormoTag">FormoTag 雙模（NFC＋四角微標記）</option>
+      <option value="Markerless">FormoTouch 無標記保底</option>
+      <option value="PointAndSpeak">Apple Point and Speak 對照</option>
+      <option value="Unaided">A 無輔助對照</option>
+    </select>
+  </label>
+  <div class="row">
+    <button id="go" class="primary" type="button">開始三步驟計時</button>
+    <button id="reset" type="button">重設至步驟 1</button>
+    <button id="csv" type="button">下載實驗 CSV</button>
+  </div>
+  <p id="log" role="status">自由練習中。點選任一非風險鍵可自動進入下一步驟。</p>
+</aside>
+<script>
+const ARUCO_4X4 = {
+  0:[[0,0,0,0,0,0],[0,1,0,1,1,0],[0,0,1,0,1,0],[0,0,0,1,1,0],[0,0,0,1,0,0],[0,0,0,0,0,0]],
+  1:[[0,0,0,0,0,0],[0,0,0,0,0,0],[0,1,1,1,1,0],[0,1,0,0,1,0],[0,1,0,1,0,0],[0,0,0,0,0,0]],
+  2:[[0,0,0,0,0,0],[0,0,0,1,1,0],[0,0,0,1,1,0],[0,0,0,1,0,0],[0,1,1,0,1,0],[0,0,0,0,0,0]],
+  3:[[0,0,0,0,0,0],[0,1,0,0,1,0],[0,1,0,0,1,0],[0,0,1,0,0,0],[0,0,1,1,0,0],[0,0,0,0,0,0]]
+};
+for (const el of document.querySelectorAll('.tag')) {
+  const m = ARUCO_4X4[el.dataset.tag];
+  let rects = '';
+  for (let r = 0; r < 6; r++) for (let c = 0; c < 6; c++) if (!m[r][c]) rects += `<rect x="${c}" y="${r}" width="1" height="1" fill="#000"/>`;
+  el.innerHTML = `<svg viewBox="0 0 6 6" shape-rendering="crispEdges"><rect width="6" height="6" fill="#fff"/>${rects}</svg>`;
+}
+
+const SCENARIOS = {
+  clinic: {
+    name: '醫院非交易報到取號機',
+    pages: [
+      { title:'步驟 1/3 · 請選科別', buttons:[['內科',0],['眼科',0],['復健科',0],['牙科',0],['叫號查詢',0],['取消',1]] },
+      { title:'步驟 2/3 · 核對報到', buttons:[['上午診報到',0],['下午診報到',0],['無障礙優先',0],['回上一頁',0],['語音說明',0],['取消',1]] },
+      { title:'步驟 3/3 · 領取號碼', buttons:[['領取號碼牌',0],['簡訊提醒',0],['回上一頁',0],['完成離開',0],['呼叫志工',0],['取消',1]] }
+    ]
+  },
+  dining: {
+    name: '連鎖餐飲點餐機',
+    pages: [
+      { title:'步驟 1/3 · 選擇主餐', buttons:[['脆雞套餐',0],['牛肉堡',0],['鱈魚堡',0],['鮮蔬沙拉',0],['照燒飯',0],['取消',1]] },
+      { title:'步驟 2/3 · 選擇飲品', buttons:[['無糖紅茶',0],['綠茶',0],['玉米濃湯',0],['礦泉水',0],['回上一頁',0],['取消',1]] },
+      { title:'步驟 3/3 · 取餐方式', buttons:[['內用取號',0],['外帶取號',0],['加購提袋',0],['回上一頁',0],['櫃檯協助',0],['線上付款',1]] }
+    ]
+  }
+};
+
+const $ = id => document.getElementById(id);
+let curScenario = 'clinic', pageIdx = 0, trial = null;
+const rows = [['trial','scenario','group','tags_on','popup_triggered','completed','mispress_risk','elapsed_ms']];
+
+function render() {
+  const sc = SCENARIOS[curScenario];
+  const pg = sc.pages[pageIdx];
+  $('stepTitle').textContent = `${sc.name} · ${pg.title}`;
+  const grid = $('buttons');
+  grid.replaceChildren();
+  pg.buttons.forEach(([label, risk]) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    if (risk) b.className = 'risk';
+    b.onclick = () => press(label, risk);
+    grid.append(b);
+  });
+}
+
+function press(label, risk) {
+  if (risk) {
+    $('status').textContent = '誤觸高風險鍵：' + label;
+    if (trial) trial.mispress++;
+    return;
+  }
+  if (label === '回上一頁') {
+    pageIdx = Math.max(0, pageIdx - 1);
+    $('status').textContent = '目前返回上一步';
+    render();
+    return;
+  }
+  $('status').textContent = '目前' + label;
+  if (pageIdx < SCENARIOS[curScenario].pages.length - 1) {
+    pageIdx++;
+    render();
+  } else {
+    $('status').textContent = '已完成三步驟（' + label + '）';
+    if (trial) {
+      const ms = Math.round(performance.now() - trial.start);
+      rows.push([rows.length, curScenario, trial.group, trial.tagsOn ? 1 : 0, trial.popup ? 1 : 0, 1, trial.mispress, ms]);
+      $('log').textContent = `第 ${rows.length - 1} 回合完成！耗時 ${(ms / 1000).toFixed(2)} 秒，高風險誤觸 ${trial.mispress} 次。`;
+      trial = null;
+      $('go').disabled = false;
+    }
+  }
+}
+
+$('scenario').onchange = e => { curScenario = e.target.value; pageIdx = 0; $('status').textContent = '目前待機'; render(); };
+$('toggleTags').onclick = () => {
+  const off = $('kiosk').classList.toggle('no-tags');
+  $('toggleTags').textContent = off ? '顯示四角微標記（測 FormoTag）' : '隱藏四角微標記（測無標記）';
+};
+$('togglePopup').onclick = () => {
+  const open = $('popup').classList.toggle('show');
+  if (open && trial) trial.popup = true;
+};
+$('popupClose').onclick = () => { $('popup').classList.remove('show'); $('status').textContent = '目前關閉彈窗'; };
+$('go').onclick = () => {
+  pageIdx = 0; render(); $('status').textContent = '目前待機'; $('popup').classList.remove('show');
+  trial = { group: $('group').value, tagsOn: !$('kiosk').classList.contains('no-tags'), popup: false, mispress: 0, start: performance.now() };
+  $('go').disabled = true;
+  $('log').textContent = `計時中（${trial.group}）… 請依序完成 3 個步驟。`;
+};
+$('reset').onclick = () => {
+  if (trial) {
+    const ms = Math.round(performance.now() - trial.start);
+    rows.push([rows.length, curScenario, trial.group, trial.tagsOn ? 1 : 0, trial.popup ? 1 : 0, 0, trial.mispress, ms]);
+    trial = null; $('go').disabled = false;
+  }
+  pageIdx = 0; $('status').textContent = '目前待機'; $('popup').classList.remove('show'); render();
+  $('log').textContent = '已重設至步驟 1。';
+};
+$('csv').onclick = () => {
+  if (rows.length === 1) { $('log').textContent = '尚未有完成或中止紀錄。'; return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.join(',')).join('\r\n')], { type:'text/csv;charset=utf-8' }));
+  a.download = 'FormoTouch-v2-kiosk-trials.csv';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+render();
+</script>
+</html>

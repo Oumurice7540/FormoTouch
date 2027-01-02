@@ -17,11 +17,16 @@ class FormoTouchViewModel(application: Application) : AndroidViewModel(applicati
     private val settings=application.getSharedPreferences("calibration",android.content.Context.MODE_PRIVATE)
     var phalanxMm=settings.getInt("phalanx",16).coerceIn(10,28)
         private set
-    var hoverMm=settings.getInt("hover",20).coerceIn(10,35)
+    var hoverMm=settings.getInt("hover",35).coerceIn(10,50)
         private set
+    private val customProfiles = mutableListOf<KioskProfile>()
+    private var activeProfile: KioskProfile? = null
+    private var activePageId: String? = null
+    private var demoPopupActive: Boolean = false
+
     fun calibrate(length:Int,hover:Int) {
         phalanxMm=length.coerceIn(10,28)
-        hoverMm=hover.coerceIn(10,35)
+        hoverMm=hover.coerceIn(10,50)
         settings.edit().putInt("phalanx",phalanxMm).putInt("hover",hoverMm).apply()
         engine.reset()
     }
@@ -89,7 +94,137 @@ class FormoTouchViewModel(application: Application) : AndroidViewModel(applicati
     private fun record(frame:VisionTelemetry,tilt:TiltState) {
         dualTrackAnalyzer.performance.frame(frame,tilt,state.value.guidance,state.value.lastOcrLatencyMs)
     }
-    fun onResume() { active = true; sensor.start() }
+    fun onResume() {
+        active = true
+        sensor.start()
+        refreshAudioStatus()
+    }
+
+    fun refreshAudioStatus() {
+        val connected = feedback.isHeadsetConnected()
+        state.update { it.copy(headsetConnected = connected, audioRouting = feedback.routingMode) }
+    }
+
+    fun cycleAudioRouting() {
+        val next = when (feedback.routingMode) {
+            AudioRoutingMode.EARPIECE_FIRST -> AudioRoutingMode.SPEAKER_ALLOWED
+            AudioRoutingMode.SPEAKER_ALLOWED -> AudioRoutingMode.HAPTIC_ONLY
+            AudioRoutingMode.HAPTIC_ONLY -> AudioRoutingMode.EARPIECE_FIRST
+        }
+        feedback.routingMode = next
+        state.update { it.copy(audioRouting = next, headsetConnected = feedback.isHeadsetConnected()) }
+        feedback.speakAnnouncement("音訊切換為${next.labelZh}")
+    }
+
+    fun handleNfcPayload(payload: String): Boolean {
+        val id = KioskPriorRegistry.parseNfcUri(payload) ?: return false
+        val profile = KioskPriorRegistry.findById(id, customProfiles) ?: return false
+        loadKioskProfile(profile, fromNfc = true)
+        return true
+    }
+
+    fun simulateNfcTap() {
+        val scenario = state.value.practiceScenario
+        val profile = when (scenario) {
+            PracticeScenario.KIOSK_ORDER -> KioskPriorRegistry.diningOrder
+            else -> KioskPriorRegistry.clinicCheckin
+        }
+        loadKioskProfile(profile, fromNfc = true)
+    }
+
+    fun loadKioskProfile(profile: KioskProfile, fromNfc: Boolean = false) {
+        invalidate()
+        activeProfile = profile
+        val page = profile.firstPage
+        activePageId = page.pageId
+        demoPopupActive = false
+        val targets = page.buttons.map { it.toPanelTarget() }
+        if (!state.value.demo) {
+            dualTrackAnalyzer.tracker.setPrior(targets, profile.cornerTagIds)
+        }
+        val session = KioskSessionState(
+            profileId = profile.id,
+            profileName = profile.name,
+            currentPageId = page.pageId,
+            stepIndex = page.stepIndex,
+            totalSteps = profile.pages.size,
+            driftState = DriftState.PRIOR_VERIFIED,
+            driftMessage = if (fromNfc) "NFC 秒啟先驗載入完成" else "先驗版型已載入",
+            popupSimulated = false
+        )
+        val bitmap = if (state.value.demo) PracticePanel.renderKioskPage(profile, page, "待機", false) else null
+        val banner = (if (fromNfc) "NFC 秒啟：${profile.name} · " else "") + page.promptZh
+        state.update {
+            it.copy(
+                detectedTargets = targets,
+                selectedTargetId = null,
+                waiting = false,
+                practicePanel = bitmap ?: it.practicePanel,
+                kioskSession = session,
+                trackingMode = TrackingMode.FORMOTAG_4CORNER,
+                telemetry = if (it.demo) VisionTelemetry(
+                    uprightWidth = 900,
+                    uprightHeight = 900,
+                    rotationDegrees = 0,
+                    alignment = AlignmentResult(targets, inliers = 64, method = "FormoTag 4角內插", viewCount = 4)
+                ) else it.telemetry,
+                statusBannerText = banner
+            )
+        }
+        feedback.speakAnnouncement(banner)
+    }
+
+    fun switchPracticeScenario(scenario: PracticeScenario) {
+        state.update { it.copy(practiceScenario = scenario) }
+        if (state.value.demo) scanPanel()
+    }
+
+    fun toggleDemoPopup() {
+        val s = state.value
+        val profile = activeProfile ?: return
+        val page = activePageId?.let { profile.page(it) } ?: return
+        if (!s.demo) return
+        demoPopupActive = !demoPopupActive
+        val observed = if (demoPopupActive) listOf("限時優惠加購彈窗", "加購39元薯條", "關閉彈窗")
+        else page.buttons.map { it.label }
+        val drift = DriftChecker.evaluate(page, observed)
+        val targets = if (drift.state == DriftState.DRIFT_FALLBACK_OCR) {
+            listOf(PracticePanel.popupCloseTarget)
+        } else {
+            page.buttons.map { it.toPanelTarget() }
+        }
+        val bitmap = PracticePanel.renderKioskPage(profile, page, demoStatus, demoPopupActive)
+        val session = s.kioskSession?.copy(
+            driftState = drift.state,
+            driftMessage = drift.reason,
+            popupSimulated = demoPopupActive
+        )
+        engine.reset()
+        state.update {
+            it.copy(
+                practicePanel = bitmap,
+                detectedTargets = targets,
+                selectedTargetId = null,
+                waiting = false,
+                kioskSession = session,
+                statusBannerText = drift.reason
+            )
+        }
+        feedback.speakAnnouncement(drift.reason)
+    }
+
+    fun exportPriorJson(): String {
+        val profile = activeProfile ?: KioskPriorRegistry.clinicCheckin
+        return KioskPriorRegistry.toJson(profile)
+    }
+
+    fun importPriorJson(raw: String): String {
+        val parsed = KioskPriorRegistry.fromJson(raw)
+        customProfiles.removeAll { it.id == parsed.id }
+        customProfiles.add(parsed)
+        loadKioskProfile(parsed, fromNfc = false)
+        return "已匯入機台先驗：${parsed.name}（共 ${parsed.pages.size} 頁）"
+    }
     fun onPause() {
         active = false
         sensor.stop()
@@ -123,7 +258,19 @@ class FormoTouchViewModel(application: Application) : AndroidViewModel(applicati
         demoAngle = 0f
         demoPoint = NormalizedPoint(.13f,.87f)
         demoStatus = "待機"
+        demoPopupActive = false
+        if (state.value.demo && state.value.practiceScenario != PracticeScenario.WASHING_MACHINE) {
+            val profile = when (state.value.practiceScenario) {
+                PracticeScenario.KIOSK_ORDER -> KioskPriorRegistry.diningOrder
+                else -> KioskPriorRegistry.clinicCheckin
+            }
+            loadKioskProfile(profile, fromNfc = false)
+            return
+        }
+        activeProfile = null
+        activePageId = null
         state.update { it.copy(selectedTargetId=null,detectedTargets=emptyList(), waiting=false,
+            kioskSession = null, trackingMode = TrackingMode.MARKERLESS_FALLBACK,
             telemetry=VisionTelemetry(),previewFinger=null, guidance=GuidanceSnapshot()) }
         capture(false)
     }
@@ -238,7 +385,60 @@ class FormoTouchViewModel(application: Application) : AndroidViewModel(applicati
     fun simulateTap() {
         val s = state.value
         if (!s.demo || !s.waiting || s.isScanningOcr) return
-        demoStatus = s.selectedTarget?.label ?: return
+        val selected = s.selectedTarget ?: return
+        val profile = activeProfile
+        val page = activePageId?.let { profile?.page(it) }
+        if (profile != null && page != null) {
+            if (demoPopupActive && selected.id == PracticePanel.popupCloseTarget.id) {
+                toggleDemoPopup()
+                return
+            }
+            val priorBtn = page.buttons.firstOrNull { it.id == selected.id }
+            val nextId = priorBtn?.nextPageId
+            demoStatus = selected.label
+            if (nextId == "done") {
+                val doneMsg = "核對吻合！已完成「${profile.name}」全部 ${profile.pages.size} 步驟（已選 ${selected.label}）"
+                val doneBmp = PracticePanel.renderKioskPage(profile, page, "完成：${selected.label}", false)
+                engine.reset()
+                state.update {
+                    it.copy(
+                        practicePanel = doneBmp,
+                        selectedTargetId = null,
+                        waiting = false,
+                        kioskSession = it.kioskSession?.copy(completed = true, driftMessage = "三步驟完成"),
+                        statusBannerText = doneMsg
+                    )
+                }
+                feedback.speakAnnouncement(doneMsg)
+                return
+            }
+            val nextPage = nextId?.let { profile.page(it) }
+            if (nextPage != null) {
+                activePageId = nextPage.pageId
+                val nextTargets = nextPage.buttons.map { it.toPanelTarget() }
+                val nextBmp = PracticePanel.renderKioskPage(profile, nextPage, demoStatus, false)
+                val msg = "已確認「${selected.label}」，進入${nextPage.promptZh}"
+                engine.reset()
+                state.update {
+                    it.copy(
+                        practicePanel = nextBmp,
+                        detectedTargets = nextTargets,
+                        selectedTargetId = null,
+                        waiting = false,
+                        kioskSession = it.kioskSession?.copy(
+                            currentPageId = nextPage.pageId,
+                            stepIndex = nextPage.stepIndex,
+                            driftState = DriftState.PRIOR_VERIFIED,
+                            driftMessage = "局部先驗核對吻合 (<50ms)"
+                        ),
+                        statusBannerText = msg
+                    )
+                }
+                feedback.speakAnnouncement(msg)
+                return
+            }
+        }
+        demoStatus = selected.label
         capture(true)
     }
 
@@ -252,8 +452,10 @@ class FormoTouchViewModel(application: Application) : AndroidViewModel(applicati
         val aligned = frame.alignment
         val targets = if (s.detectedTargets.isNotEmpty() && aligned != null && aligned.issue == null)
             aligned.targets else s.detectedTargets
+        val detectedMode = if (aligned?.method?.startsWith("FormoTag") == true)
+            TrackingMode.FORMOTAG_4CORNER else TrackingMode.MARKERLESS_FALLBACK
         val fresh=s.previewFinger?.takeIf { it.timestampMs>frame.finger.timestampMs }
-        val next = s.copy(telemetry=frame,previewFinger=fresh,tiltState=tilt,detectedTargets=targets)
+        val next = s.copy(telemetry=frame,previewFinger=fresh,tiltState=tilt,detectedTargets=targets,trackingMode=detectedMode)
         val target = next.selectedTarget
         if (target == null || s.isScanningOcr) {
             val liveStatus = if (!s.demo && !s.isScanningOcr && aligned!=null && targets.isNotEmpty()) {

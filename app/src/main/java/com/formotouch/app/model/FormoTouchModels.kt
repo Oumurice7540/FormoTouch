@@ -143,6 +143,41 @@ data class VisionTelemetry(
     val panelFps:Float=0f
 )
 
+enum class TrackingMode(val labelZh: String) {
+    FORMOTAG_4CORNER("FormoTag 四角 6DoF"),
+    MARKERLESS_FALLBACK("無標記保底")
+}
+
+enum class DriftState(val labelZh: String) {
+    NONE("未啟用先驗"),
+    PRIOR_VERIFIED("先驗核對吻合"),
+    DRIFT_FALLBACK_OCR("偵測變動・即時 OCR 降級")
+}
+
+enum class AudioRoutingMode(val labelZh: String) {
+    EARPIECE_FIRST("耳機優先（公眾低干擾）"),
+    SPEAKER_ALLOWED("允許外放語音"),
+    HAPTIC_ONLY("純震動靜音")
+}
+
+enum class PracticeScenario(val labelZh: String) {
+    KIOSK_CHECKIN("3步驟醫院報到機"),
+    KIOSK_ORDER("3步驟餐飲點餐機"),
+    WASHING_MACHINE("單頁洗衣機")
+}
+
+data class KioskSessionState(
+    val profileId: String,
+    val profileName: String,
+    val currentPageId: String,
+    val stepIndex: Int,
+    val totalSteps: Int,
+    val driftState: DriftState = DriftState.PRIOR_VERIFIED,
+    val driftMessage: String = "",
+    val popupSimulated: Boolean = false,
+    val completed: Boolean = false
+)
+
 /**
  * Immutable UI state rendered by Jetpack Compose.
  */
@@ -161,7 +196,12 @@ data class FormoTouchUiState(
     val tiltState: TiltState = TiltState(),
     val guidance: GuidanceSnapshot = GuidanceSnapshot(),
     val statusBannerText: String = "請對準觸控面板並點擊「掃描面板」",
-    val modelInitError: String? = null
+    val modelInitError: String? = null,
+    val trackingMode: TrackingMode = TrackingMode.MARKERLESS_FALLBACK,
+    val audioRouting: AudioRoutingMode = AudioRoutingMode.EARPIECE_FIRST,
+    val headsetConnected: Boolean = false,
+    val practiceScenario: PracticeScenario = PracticeScenario.KIOSK_CHECKIN,
+    val kioskSession: KioskSessionState? = null
 ) {
     val selectedTarget: PanelButtonTarget?
         get() = detectedTargets.firstOrNull { it.id == selectedTargetId }
