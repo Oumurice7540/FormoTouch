@@ -155,7 +155,8 @@ enum class DriftState(val labelZh: String) {
 }
 
 enum class AudioRoutingMode(val labelZh: String) {
-    EARPIECE_FIRST("耳機優先（公眾低干擾）"),
+    AUTO_SMART("智慧分流（耳機優先／無耳機外放）"),
+    EARPIECE_FIRST("僅耳機（未接耳機靜音＋遠距震動）"),
     SPEAKER_ALLOWED("允許外放語音"),
     HAPTIC_ONLY("純震動靜音")
 }
@@ -198,7 +199,7 @@ data class FormoTouchUiState(
     val statusBannerText: String = "請對準觸控面板並點擊「掃描面板」",
     val modelInitError: String? = null,
     val trackingMode: TrackingMode = TrackingMode.MARKERLESS_FALLBACK,
-    val audioRouting: AudioRoutingMode = AudioRoutingMode.EARPIECE_FIRST,
+    val audioRouting: AudioRoutingMode = AudioRoutingMode.AUTO_SMART,
     val headsetConnected: Boolean = false,
     val practiceScenario: PracticeScenario = PracticeScenario.KIOSK_CHECKIN,
     val kioskSession: KioskSessionState? = null

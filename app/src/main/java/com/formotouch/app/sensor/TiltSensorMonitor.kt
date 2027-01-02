@@ -81,7 +81,21 @@ class TiltSensorMonitor(context: Context) : SensorEventListener {
      * flat horizontal panels (tablets/stoves).
      */
     fun captureScanBaseline() {
-        val current = currentCamNormal ?: return
+        val current = currentCamNormal
+        if (current == null) {
+            if (activeSensor == null) {
+                // Sensorless device fallback: operate strictly in front-on mode without tilt compensation
+                _tiltState.value = _tiltState.value.copy(
+                    tiltAngleDeg = 0f,
+                    hasScanBaseline = true,
+                    isTooTilted = false,
+                    estimatedParallaxMm = 0f,
+                    panelNormal = null,
+                    sampledAtMs = android.os.SystemClock.elapsedRealtime()
+                )
+            }
+            return
+        }
         referenceCamNormal = current.copyOf()
         referenceRollDeg = _tiltState.value.rollDeg
         smoothedTiltDeg = 0f
@@ -92,6 +106,8 @@ class TiltSensorMonitor(context: Context) : SensorEventListener {
             estimatedParallaxMm = 0f, panelNormal=null
         )
     }
+
+    val hasHardwareSensor: Boolean get() = activeSensor != null
 
     fun clearBaseline() {
         referenceCamNormal = null

@@ -75,22 +75,31 @@ import com.formotouch.app.viewmodel.FormoTouchViewModel
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             Text(if(s.demo) "練習模式 v2.0 / ${s.practiceScenario.labelZh}" else if (viewModel.s25) "S25 / ${s.trackingMode.labelZh}" else "相機 v2.0 / ${s.trackingMode.labelZh}",
                 Modifier.weight(1f),color=C.MutedLight,fontSize=14.sp)
-            TextButton(onClick=viewModel::cycleAudioRouting) {
+            TextButton(onClick=viewModel::cycleAudioRouting, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(
                     when (s.audioRouting) {
-                        AudioRoutingMode.EARPIECE_FIRST -> if (s.headsetConnected) "耳機導引中" else "待接耳機(靜音)"
+                        AudioRoutingMode.AUTO_SMART -> if (s.headsetConnected) "智慧：耳機中" else "智慧：外放"
+                        AudioRoutingMode.EARPIECE_FIRST -> if (s.headsetConnected) "耳機導引中" else "靜音+震動"
                         AudioRoutingMode.SPEAKER_ALLOWED -> "外放語音"
                         AudioRoutingMode.HAPTIC_ONLY -> "純震動"
                     },
-                    color = if (s.headsetConnected || s.audioRouting == AudioRoutingMode.SPEAKER_ALLOWED) C.GateGreen else C.GateYellow,
-                    fontSize = 13.sp
+                    color = if (s.headsetConnected || s.audioRouting == AudioRoutingMode.AUTO_SMART || s.audioRouting == AudioRoutingMode.SPEAKER_ALLOWED) C.GateGreen else C.GateYellow,
+                    fontSize = 14.sp
                 )
             }
-            TextButton(onClick=viewModel::toggleDebugOverlay) { Text(if(s.isDebugOverlayEnabled) "隱藏標記" else "顯示標記", fontSize=13.sp) }
+            TextButton(onClick=viewModel::toggleDebugOverlay, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(if(s.isDebugOverlayEnabled) "隱藏標記" else "顯示標記", fontSize=14.sp)
+            }
         }
         Box(Modifier.fillMaxWidth().weight(1.2f).clip(RoundedCornerShape(20.dp)).background(Color.Black),contentAlignment=Alignment.Center) {
             if (!s.demo) {
-                CameraPreviewSection(s,viewModel.dualTrackAnalyzer,viewModel::selectTargetAtNormalizedPoint,Modifier.fillMaxSize())
+                CameraPreviewSection(
+                    s,
+                    viewModel.dualTrackAnalyzer,
+                    viewModel::selectTargetAtNormalizedPoint,
+                    onCameraError = viewModel::reportCameraError,
+                    modifier = Modifier.fillMaxSize()
+                )
             } else s.practicePanel?.let { panel ->
                 Box(Modifier.aspectRatio(1f).pointerInput(selected?.id) {
                     detectTapGestures { tap ->
@@ -139,27 +148,27 @@ import com.formotouch.app.viewmodel.FormoTouchViewModel
                     PracticeScenario.entries.forEach { sc ->
                         OutlinedButton(
                             onClick = { viewModel.switchPracticeScenario(sc) },
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
                         ) {
                             Text(
                                 sc.labelZh.replace("3步驟", ""),
-                                fontSize = 12.sp,
+                                fontSize = 14.sp,
                                 color = if (s.practiceScenario == sc) C.HighContrastYellow else C.PureWhite
                             )
                         }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    TextButton(onClick = viewModel::simulateNfcTap, modifier = Modifier.weight(1f)) {
-                        Text("模擬 NFC 秒啟", color = C.ElectricCyan, fontSize = 13.sp)
+                    TextButton(onClick = viewModel::simulateNfcTap, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                        Text("模擬 NFC 秒啟", color = C.ElectricCyan, fontSize = 14.sp)
                     }
                     if (ks != null) {
-                        TextButton(onClick = viewModel::toggleDemoPopup, modifier = Modifier.weight(1f)) {
+                        TextButton(onClick = viewModel::toggleDemoPopup, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
                             Text(
                                 if (ks.popupSimulated) "關閉模擬彈窗" else "模擬促銷彈窗 (Drift)",
                                 color = C.GateYellow,
-                                fontSize = 13.sp
+                                fontSize = 14.sp
                             )
                         }
                     }
@@ -167,7 +176,7 @@ import com.formotouch.app.viewmodel.FormoTouchViewModel
                 Text("模式 ${s.trackingMode.labelZh} · 特徵點 ${s.telemetry.alignment?.inliers ?: 0} · 模擬角度 ${s.tiltState.tiltAngleDeg.toInt()}°",
                     color=C.MutedLight,fontSize=13.sp)
                 if (selected != null && !s.isScanningOcr) {
-                    if (s.waiting) Action("模擬點按並核對",Modifier.fillMaxWidth(),C.GateGreen,viewModel::simulateTap)
+                    if (s.waiting) Action("模擬點按並核對",Modifier.fillMaxWidth(),C.GateGreen, action = viewModel::simulateTap)
                     else Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                         Action("移到目標",Modifier.weight(1f),C.ElectricCyan) { viewModel.movePractice(selected.center) }
                         Action(if(s.tiltState.tiltAngleDeg>20) "模擬回正" else "模擬傾斜",Modifier.weight(1f)) { viewModel.toggleAngle() }
@@ -185,7 +194,7 @@ import com.formotouch.app.viewmodel.FormoTouchViewModel
             Text("僅供低風險測試。請勿操作付款或加熱設備。",color=C.MutedLight,fontSize=15.sp)
         }
         Row(Modifier.padding(vertical=10.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-            Action(if(s.demo) "重設練習" else "掃描面板",Modifier.weight(1.3f),C.HighContrastYellow,viewModel::scanPanel)
+            Action(if(s.demo) "重設練習" else "掃描面板",Modifier.weight(1.3f),C.HighContrastYellow, action = viewModel::scanPanel)
             Action("停止",Modifier.weight(1f),Color(0xFFFFA59A)) { viewModel.stopGuidance() }
         }
     }
