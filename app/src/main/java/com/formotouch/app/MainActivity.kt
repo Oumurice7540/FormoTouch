@@ -73,7 +73,19 @@ class MainActivity : ComponentActivity() {
             for (item in raw) {
                 val msg = item as? NdefMessage ?: continue
                 for (rec in msg.records) {
-                    val text = rec.toUri()?.toString() ?: String(rec.payload, Charsets.UTF_8)
+                    val payload = rec.payload ?: continue
+                    if (payload.isEmpty() || payload.size > com.formotouch.app.model.KioskPriorRegistry.MAX_NDEF_BYTES) {
+                        continue
+                    }
+                    val text = when {
+                        rec.tnf == android.nfc.NdefRecord.TNF_WELL_KNOWN &&
+                            rec.type.contentEquals(android.nfc.NdefRecord.RTD_URI) ->
+                            com.formotouch.app.model.KioskPriorRegistry.decodeWellKnownPayload(true, payload)
+                        rec.tnf == android.nfc.NdefRecord.TNF_WELL_KNOWN &&
+                            rec.type.contentEquals(android.nfc.NdefRecord.RTD_TEXT) ->
+                            com.formotouch.app.model.KioskPriorRegistry.decodeWellKnownPayload(false, payload)
+                        else -> rec.toUri()?.toString() ?: String(payload, Charsets.UTF_8)
+                    } ?: continue
                     if (viewModel.handleNfcPayload(text)) return
                 }
             }

@@ -43,11 +43,11 @@ fun CameraPreviewSection(
     uiState: FormoTouchUiState,
     analyzer: DualTrackAnalyzer,
     onTapNormalized: (NormalizedPoint) -> Unit,
+    onCameraError: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
 
     val previewView = remember {
         PreviewView(context).apply {
@@ -59,6 +59,7 @@ fun CameraPreviewSection(
 
     DisposableEffect(lifecycleOwner, analyzer) {
         var disposed = false
+        val analysisExecutor = Executors.newSingleThreadExecutor()
         val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
         val mainExecutor = ContextCompat.getMainExecutor(context)
 
@@ -111,6 +112,7 @@ fun CameraPreviewSection(
                     }.getOrDefault(0f)
                 } catch (t: Throwable) {
                     Log.e(TAG, "Failed to bind CameraX use cases", t)
+                    if (!disposed) onCameraError("相機啟動失敗，請關閉其他相機程式或改用離線練習模式")
                 }
             },
             mainExecutor
@@ -122,7 +124,8 @@ fun CameraPreviewSection(
                 if (cameraProviderFuture.isDone) {
                     cameraProviderFuture.get().unbindAll()
                 }
-            } catch (_: Throwable) {
+            } catch (t: Throwable) {
+                Log.w(TAG, "Camera unbind warning: ${t.message}")
             }
             analysisExecutor.shutdown()
         }

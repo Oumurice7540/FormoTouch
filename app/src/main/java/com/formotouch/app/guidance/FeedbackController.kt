@@ -45,7 +45,7 @@ class FeedbackController(context: Context) {
     private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
     @Volatile
-    var routingMode: AudioRoutingMode = AudioRoutingMode.EARPIECE_FIRST
+    var routingMode: AudioRoutingMode = AudioRoutingMode.AUTO_SMART
 
     fun isHeadsetConnected(): Boolean {
         val manager = audioManager ?: return false
@@ -66,6 +66,7 @@ class FeedbackController(context: Context) {
     }
 
     private fun audioAllowed(): Boolean = when (routingMode) {
+        AudioRoutingMode.AUTO_SMART -> true
         AudioRoutingMode.HAPTIC_ONLY -> false
         AudioRoutingMode.SPEAKER_ALLOWED -> true
         AudioRoutingMode.EARPIECE_FIRST -> isHeadsetConnected()
@@ -148,8 +149,18 @@ class FeedbackController(context: Context) {
     fun execute(commands: List<FeedbackCommand>) {
         for (cmd in commands) {
             when (cmd) {
-                is FeedbackCommand.SpeakDirection -> speak(cmd.phrase, flush = true)
-                is FeedbackCommand.SpeakPauseRealign -> speak(cmd.phrase, flush = true)
+                is FeedbackCommand.SpeakDirection -> {
+                    if (audioAllowed()) {
+                        speak(cmd.phrase, flush = true)
+                    } else {
+                        // Prevent zero-feedback dead zone in FAR zone when audio is muted/headset absent
+                        vibrateOneShot(durationMs = 45L, amplitude = 90)
+                    }
+                }
+                is FeedbackCommand.SpeakPauseRealign -> {
+                    if (audioAllowed()) speak(cmd.phrase, flush = true)
+                    else vibrateOneShot(durationMs = 60L, amplitude = 110)
+                }
                 is FeedbackCommand.StopSpeech -> stopAll()
                 is FeedbackCommand.PlayRadarPulse -> {
                     playRadarBeep(cmd.playbackRate, cmd.volume)
@@ -225,14 +236,16 @@ class FeedbackController(context: Context) {
         stopAll()
         try {
             tts?.shutdown()
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            Log.w(TAG, "TTS shutdown failed: ${t.message}")
         } finally {
             tts = null
             isTtsReady = false
         }
         try {
             soundPool.release()
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            Log.w(TAG, "SoundPool release failed: ${t.message}")
         }
     }
 }

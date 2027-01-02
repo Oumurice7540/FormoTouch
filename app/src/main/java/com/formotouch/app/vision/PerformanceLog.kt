@@ -78,7 +78,16 @@ class PerformanceLog(private val capacity:Int=5400) {
                     r.convertMs,r.panelMs,r.panelFps,r.totalMs,r.tilt,r.method,r.points,r.residual,r.views,
                     r.keys,r.zone,r.issue,r.adjusted,r.ocrMs)
                 append(values.joinToString(",") {
-                    if(it==null) "" else if(it is String) "\"" + it.replace("\"","\"\"") + "\"" else it.toString()
+                    when (it) {
+                        null -> ""
+                        is String -> {
+                            val guarded = if (it.isNotEmpty() && (it[0] == '=' || it[0] == '+' || it[0] == '-' || it[0] == '@' || it[0].isWhitespace())) {
+                                "'$it"
+                            } else it
+                            "\"" + guarded.replace("\"", "\"\"") + "\""
+                        }
+                        else -> it.toString()
+                    }
                 })
                 append("\r\n")
             }

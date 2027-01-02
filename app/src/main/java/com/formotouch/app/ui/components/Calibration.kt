@@ -14,9 +14,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.formotouch.app.model.KioskPriorRegistry
 import com.formotouch.app.ui.theme.FormoColors as C
 import com.formotouch.app.viewmodel.FormoTouchViewModel
 import kotlinx.coroutines.*
+import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable fun CalibrationControl(vm:FormoTouchViewModel,enabled:Boolean) {
@@ -53,9 +55,21 @@ import kotlin.math.roundToInt
         if (uri != null) scope.launch {
             val msg = withContext(Dispatchers.IO) {
                 runCatching {
-                    val raw = requireNotNull(ctx.contentResolver.openInputStream(uri)).bufferedReader(Charsets.UTF_8).readText()
+                    val stream = requireNotNull(ctx.contentResolver.openInputStream(uri))
+                    val raw = stream.use { input ->
+                        val maxBytes = KioskPriorRegistry.MAX_JSON_CHARS * 4
+                        val buf = java.io.ByteArrayOutputStream()
+                        val chunk = ByteArray(4096)
+                        while (true) {
+                            val read = input.read(chunk)
+                            if (read < 0) break
+                            require(buf.size() + read <= maxBytes) { "檔案超過大小上限" }
+                            buf.write(chunk, 0, read)
+                        }
+                        buf.toString(Charsets.UTF_8.name())
+                    }
                     vm.importPriorJson(raw)
-                }.getOrElse { "匯入失敗：JSON 格式錯誤" }
+                }.getOrElse { err -> "匯入失敗：${err.message ?: "JSON 格式錯誤"}" }
             }
             Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
         }
@@ -73,7 +87,7 @@ import kotlin.math.roundToInt
             report=withContext(Dispatchers.Default) { log.report() }
         }
     }
-    fun value(ms:Float?)=ms?.let { "%.1f".format(it) } ?: "—"
+    fun value(ms:Float?)=ms?.let { String.format(Locale.US, "%.1f", it) } ?: "—"
     AlertDialog(onDismissRequest={show=false},containerColor=C.SurfaceDark,
         title={ Text("個人校正與測試 (v2.0)",color=C.HighContrastYellow) },
         text={ Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {

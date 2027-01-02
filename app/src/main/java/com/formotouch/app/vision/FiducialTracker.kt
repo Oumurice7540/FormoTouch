@@ -1,6 +1,7 @@
 package com.formotouch.app.vision
 
 import com.formotouch.app.model.*
+import org.opencv.android.OpenCVLoader
 import org.opencv.core.Mat
 import org.opencv.objdetect.ArucoDetector
 import org.opencv.objdetect.DetectorParameters
@@ -22,10 +23,24 @@ object FiducialTracker {
         val residualPx: Float
     )
 
+    private val detectorLock = Any()
+    @Volatile
+    private var openCvReady = false
+
     private val detector by lazy {
         val dict = Objdetect.getPredefinedDictionary(Objdetect.DICT_4X4_50)
         val params = DetectorParameters()
         ArucoDetector(dict, params)
+    }
+
+    private fun ensureOpenCvReady(): Boolean {
+        if (openCvReady) return true
+        return synchronized(detectorLock) {
+            if (!openCvReady) {
+                openCvReady = runCatching { OpenCVLoader.initLocal() }.getOrDefault(false)
+            }
+            openCvReady
+        }
     }
 
     /**
@@ -122,11 +137,15 @@ object FiducialTracker {
         expectedIds: List<Int> = listOf(0, 1, 2, 3),
         lastGoodCorners: Map<Int, NormalizedPoint>? = null
     ): Pair<CornerMatch?, Map<Int, NormalizedPoint>> {
-        if (gray.empty() || expectedIds.size != 4) return null to (lastGoodCorners ?: emptyMap())
+        if (gray.empty() || expectedIds.size != 4 || !ensureOpenCvReady()) {
+            return null to (lastGoodCorners ?: emptyMap())
+        }
         val cornersList = mutableListOf<Mat>()
         val ids = Mat()
         try {
-            detector.detectMarkers(gray, cornersList, ids)
+            synchronized(detectorLock) {
+                detector.detectMarkers(gray, cornersList, ids)
+            }
             if (ids.empty()) return null to (lastGoodCorners ?: emptyMap())
             val w = gray.cols().toFloat()
             val h = gray.rows().toFloat()

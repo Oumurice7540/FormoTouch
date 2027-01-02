@@ -22,6 +22,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -36,6 +37,7 @@ import com.formotouch.app.model.GateStatus
 import com.formotouch.app.model.GuidanceZone
 import com.formotouch.app.ui.theme.FormoColors
 import com.formotouch.app.vision.CoordinateMapper
+import java.util.Locale
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
@@ -55,6 +57,8 @@ fun DebugOverlayCanvas(
     onDisplay: ((Long,Boolean)->Unit)? = null
 ) {
     val tint = remember { HandTint() }
+    val outlinePath = remember { Path() }
+    val labelBgRect = remember { RectF() }
     val labelTextPaint = remember {
         Paint().apply {
             isAntiAlias = true
@@ -123,14 +127,14 @@ fun DebugOverlayCanvas(
                 val strokePx = if (isSelected) 7f else 3.5f
 
                 if (target.outline.size>=3) {
-                    val path=androidx.compose.ui.graphics.Path()
+                    outlinePath.reset()
                     for((i,p) in target.outline.withIndex()) {
                         val q=mapper.toCanvas(p)
-                        if(i==0) path.moveTo(q.x,q.y) else path.lineTo(q.x,q.y)
+                        if(i==0) outlinePath.moveTo(q.x,q.y) else outlinePath.lineTo(q.x,q.y)
                     }
-                    path.close()
-                    drawPath(path,borderColor.copy(alpha=fillAlpha))
-                    drawPath(path,borderColor,style=Stroke(strokePx))
+                    outlinePath.close()
+                    drawPath(outlinePath,borderColor.copy(alpha=fillAlpha))
+                    drawPath(outlinePath,borderColor,style=Stroke(strokePx))
                 } else {
                 drawRoundRect(
                     color = borderColor.copy(alpha = fillAlpha),
@@ -156,7 +160,8 @@ fun DebugOverlayCanvas(
                         anchorX = rect.left,
                         anchorY = (rect.top - 10f).coerceAtLeast(36f),
                         textPaint = labelTextPaint,
-                        bgPaint = labelBgPaint
+                        bgPaint = labelBgPaint,
+                        bgRect = labelBgRect
                     )
                 }
 
@@ -291,11 +296,12 @@ fun DebugOverlayCanvas(
                         val midX = (tipOffset.x + targetOffset.x) * 0.5f
                         val midY = (tipOffset.y + targetOffset.y) * 0.5f
                         drawLabelTag(
-                            text = String.format("%.1f cm %s", dist, guidance.direction.arrowSymbol),
+                            text = String.format(Locale.US, "%.1f cm %s", dist, guidance.direction.arrowSymbol),
                             anchorX = midX - 55f,
                             anchorY = midY - 12f,
                             textPaint = labelTextPaint,
-                            bgPaint = labelBgPaint
+                            bgPaint = labelBgPaint,
+                            bgRect = labelBgRect
                         )
                     }
                 }
@@ -311,7 +317,8 @@ private fun DrawScope.drawLabelTag(
     anchorX: Float,
     anchorY: Float,
     textPaint: Paint,
-    bgPaint: Paint
+    bgPaint: Paint,
+    bgRect: RectF
 ) {
     val textW = textPaint.measureText(text)
     val fm = textPaint.fontMetrics
@@ -324,8 +331,9 @@ private fun DrawScope.drawLabelTag(
     val top = bottom - textH - padY * 2f
     val right = left + textW + padX * 2f
 
+    bgRect.set(left, top, right, bottom)
     drawContext.canvas.nativeCanvas.drawRoundRect(
-        RectF(left, top, right, bottom),
+        bgRect,
         10f,
         10f,
         bgPaint
@@ -384,11 +392,11 @@ internal fun DebugTelemetryHud(
     val distText = guidance.distanceCm?.let { d ->
         val dx = guidance.dxCm ?: 0f
         val dy = guidance.dyCm ?: 0f
-        String.format("%.1f cm (dx:%+.1f dy:%+.1f)", d, dx, dy)
+        String.format(Locale.US, "%.1f cm (dx:%+.1f dy:%+.1f)", d, dx, dy)
     } ?: "-- cm"
 
     val phalanxText = if (telemetry.finger.isDetected) {
-        String.format("%.0f px", telemetry.finger.phalanxPx)
+        String.format(Locale.US, "%.0f px", telemetry.finger.phalanxPx)
     } else {
         "未偵測"
     }
@@ -426,19 +434,19 @@ internal fun DebugTelemetryHud(
         }
 
         HudMonoLine(
-            "FPS: ${String.format("%.1f", telemetry.fps)} | " +
-                "幀耗時: ${String.format("%.1f", telemetry.frameTimeMs)} ms " +
-                "(${telemetry.finger.backend} ${String.format("%.1f", telemetry.finger.inferenceTimeMs)} ms)"
+            "FPS: ${String.format(Locale.US, "%.1f", telemetry.fps)} | " +
+                "幀耗時: ${String.format(Locale.US, "%.1f", telemetry.frameTimeMs)} ms " +
+                "(${telemetry.finger.backend} ${String.format(Locale.US, "%.1f", telemetry.finger.inferenceTimeMs)} ms)"
         )
-        HudMonoLine("面板 %.1f FPS · %.1f ms  |  手部輸入 %d px".format(
+        HudMonoLine(String.format(Locale.US, "面板 %.1f FPS · %.1f ms  |  手部輸入 %d px",
             telemetry.panelFps,telemetry.panelMs,telemetry.finger.inputWidth))
         HudMonoLine(
             "距離: $distText | 指節#7-#8: $phalanxText"
         )
         HudMonoLine(
-            "傾角: ${String.format("%.1f°", tilt.tiltAngleDeg)} " +
+            "傾角: ${String.format(Locale.US, "%.1f°", tilt.tiltAngleDeg)} " +
                 "(${if (tilt.isTooTilted) "過斜!" else "正常"}) " +
-                "20mm 參考偏移≈${String.format("%.1f", tilt.estimatedParallaxMm)} mm | " +
+                "20mm 參考偏移≈${String.format(Locale.US, "%.1f", tilt.estimatedParallaxMm)} mm | " +
                 "穩定度: ${(telemetry.finger.confidence * 100).toInt()}%"
         )
         HudMonoLine(

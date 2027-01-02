@@ -42,6 +42,36 @@ data class KioskProfile(
 
 object KioskPriorRegistry {
     const val URI_PREFIX = "formotouch://kiosk/"
+    const val MAX_JSON_CHARS = 256 * 1024
+    const val MAX_NDEF_BYTES = 2048
+    const val MAX_PAGES = 20
+    const val MAX_BUTTONS_PER_PAGE = 30
+
+    private val NDEF_URI_PREFIXES = arrayOf(
+        "", "http://www.", "https://www.", "http://", "https://", "tel:", "mailto:",
+        "ftp://anonymous:anonymous@", "ftp://ftp.", "ftps://", "sftp://", "smb://",
+        "nfs://", "ftp://", "dav://", "news:", "telnet://", "imap:", "rtsp://", "urn:",
+        "pop:", "sip:", "sips:", "tftp:", "btspp://", "btl2cap://", "btgoep://",
+        "tcpobex://", "irdaobex://", "file://", "urn:epc:id:", "urn:epc:tag:",
+        "urn:epc:pat:", "urn:epc:raw:", "urn:epc:", "urn:nfc:"
+    )
+
+    fun decodeWellKnownPayload(isUri: Boolean, payload: ByteArray): String? {
+        if (payload.isEmpty() || payload.size > MAX_NDEF_BYTES) return null
+        return if (isUri) {
+            val code = payload[0].toInt() and 0xFF
+            val prefix = if (code < NDEF_URI_PREFIXES.size) NDEF_URI_PREFIXES[code] else ""
+            prefix + String(payload, 1, payload.size - 1, Charsets.UTF_8)
+        } else {
+            val status = payload[0].toInt() and 0xFF
+            val isUtf16 = (status and 0x80) != 0
+            val langLen = status and 0x3F
+            val start = 1 + langLen
+            if (start >= payload.size) return null
+            val charset = if (isUtf16) Charsets.UTF_16 else Charsets.UTF_8
+            String(payload, start, payload.size - start, charset)
+        }
+    }
 
     private fun rect(col: Int, row: Int): NormalizedRect {
         val left = if (col == 0) 0.06f else 0.52f
@@ -208,46 +238,62 @@ object KioskPriorRegistry {
     }
 
     fun fromJson(raw: String): KioskProfile {
+        require(raw.length in 1..MAX_JSON_CHARS) { "JSON 檔案超過 256 KB 上限" }
         val root = JSONObject(raw)
+        val profileId = root.getString("id").trim()
+        val profileName = root.getString("name").trim()
+        require(profileId.isNotEmpty() && profileId.length <= 64) { "無效的機台 ID" }
+        require(profileName.isNotEmpty() && profileName.length <= 64) { "無效的機台名稱" }
         val tagsArr = root.optJSONArray("cornerTagIds")
         val tags = if (tagsArr != null && tagsArr.length() == 4) {
-            List(4) { tagsArr.getInt(it) }
+            List(4) { tagsArr.getInt(it).coerceIn(0, 49) }
         } else listOf(0, 1, 2, 3)
         val pagesArr = root.getJSONArray("pages")
+        require(pagesArr.length() in 1..MAX_PAGES) { "頁數須介於 1 至 $MAX_PAGES 頁" }
         val pages = List(pagesArr.length()) { i ->
             val po = pagesArr.getJSONObject(i)
+            val pageId = po.getString("pageId").trim()
+            require(pageId.isNotEmpty() && pageId.length <= 64) { "無效的頁面 ID" }
             val btnsArr = po.getJSONArray("buttons")
+            require(btnsArr.length() in 1..MAX_BUTTONS_PER_PAGE) { "每頁按鍵數須介於 1 至 $MAX_BUTTONS_PER_PAGE" }
             val buttons = List(btnsArr.length()) { j ->
                 val bo = btnsArr.getJSONObject(j)
+                val btnId = bo.getString("id").trim()
+                val btnLabel = bo.getString("label").trim()
+                require(btnId.isNotEmpty() && btnId.length <= 64) { "無效的按鍵 ID" }
+                require(btnLabel.isNotEmpty() && btnLabel.length <= 64) { "無效的按鍵標籤" }
+                val left = bo.getDouble("left").toFloat()
+                val top = bo.getDouble("top").toFloat()
+                val right = bo.getDouble("right").toFloat()
+                val bottom = bo.getDouble("bottom").toFloat()
+                require(
+                    left.isFinite() && top.isFinite() && right.isFinite() && bottom.isFinite() &&
+                        left >= 0f && top >= 0f && right <= 1f && bottom <= 1f &&
+                        left < right && top < bottom
+                ) { "按鍵座標須介於 0..1 且不可反轉或為 NaN" }
                 KioskButtonPrior(
-                    id = bo.getString("id"),
-                    label = bo.getString("label"),
-                    boundingBox = NormalizedRect(
-                        left = bo.getDouble("left").toFloat(),
-                        top = bo.getDouble("top").toFloat(),
-                        right = bo.getDouble("right").toFloat(),
-                        bottom = bo.getDouble("bottom").toFloat()
-                    ),
+                    id = btnId,
+                    label = btnLabel,
+                    boundingBox = NormalizedRect(left = left, top = top, right = right, bottom = bottom),
                     isHighRisk = bo.optBoolean("isHighRisk", false),
-                    nextPageId = bo.optString("nextPageId").takeIf { it.isNotBlank() },
-                    iconAlias = bo.optString("iconAlias").takeIf { it.isNotBlank() }
+                    nextPageId = bo.optString("nextPageId").takeIf { it.isNotBlank() && it.length <= 64 },
+                    iconAlias = bo.optString("iconAlias").takeIf { it.isNotBlank() && it.length <= 64 }
                 )
             }
             KioskPagePrior(
-                pageId = po.getString("pageId"),
-                stepIndex = po.optInt("stepIndex", i + 1),
-                titleAnchor = po.optString("titleAnchor", ""),
-                promptZh = po.optString("promptZh", ""),
+                pageId = pageId,
+                stepIndex = po.optInt("stepIndex", i + 1).coerceIn(1, MAX_PAGES),
+                titleAnchor = po.optString("titleAnchor", "").take(64),
+                promptZh = po.optString("promptZh", "").take(128),
                 buttons = buttons
             )
         }
-        require(pages.isNotEmpty()) { "Kiosk profile must contain at least one page" }
         return KioskProfile(
-            id = root.getString("id"),
-            name = root.getString("name"),
-            category = root.optString("category", "自訂機台"),
-            screenWidthMm = root.optInt("screenWidthMm", 340),
-            screenHeightMm = root.optInt("screenHeightMm", 520),
+            id = profileId,
+            name = profileName,
+            category = root.optString("category", "自訂機台").take(64),
+            screenWidthMm = root.optInt("screenWidthMm", 340).coerceIn(50, 2000),
+            screenHeightMm = root.optInt("screenHeightMm", 520).coerceIn(50, 2000),
             cornerTagIds = tags,
             pages = pages
         )
