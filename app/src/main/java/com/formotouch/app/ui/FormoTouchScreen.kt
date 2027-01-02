@@ -73,9 +73,20 @@ import com.formotouch.app.viewmodel.FormoTouchViewModel
             else -> C.GateGreen
         }
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Text(if(s.demo) "練習模式   /   模擬指尖" else if (viewModel.s25) "S25   /   離線辨識 1.5" else "相機模式   /   離線辨識 1.5",
-                Modifier.weight(1f),color=C.MutedLight,fontSize=15.sp)
-            TextButton(onClick=viewModel::toggleDebugOverlay) { Text(if(s.isDebugOverlayEnabled) "隱藏標記" else "顯示標記") }
+            Text(if(s.demo) "練習模式 v2.0 / ${s.practiceScenario.labelZh}" else if (viewModel.s25) "S25 / ${s.trackingMode.labelZh}" else "相機 v2.0 / ${s.trackingMode.labelZh}",
+                Modifier.weight(1f),color=C.MutedLight,fontSize=14.sp)
+            TextButton(onClick=viewModel::cycleAudioRouting) {
+                Text(
+                    when (s.audioRouting) {
+                        AudioRoutingMode.EARPIECE_FIRST -> if (s.headsetConnected) "耳機導引中" else "待接耳機(靜音)"
+                        AudioRoutingMode.SPEAKER_ALLOWED -> "外放語音"
+                        AudioRoutingMode.HAPTIC_ONLY -> "純震動"
+                    },
+                    color = if (s.headsetConnected || s.audioRouting == AudioRoutingMode.SPEAKER_ALLOWED) C.GateGreen else C.GateYellow,
+                    fontSize = 13.sp
+                )
+            }
+            TextButton(onClick=viewModel::toggleDebugOverlay) { Text(if(s.isDebugOverlayEnabled) "隱藏標記" else "顯示標記", fontSize=13.sp) }
         }
         Box(Modifier.fillMaxWidth().weight(1.2f).clip(RoundedCornerShape(20.dp)).background(Color.Black),contentAlignment=Alignment.Center) {
             if (!s.demo) {
@@ -114,9 +125,47 @@ import com.formotouch.app.viewmodel.FormoTouchViewModel
                     else -> ""
                 },color=C.MutedLight,fontSize=14.sp)
             }
+            val ks = s.kioskSession
+            if (ks != null) {
+                Text(
+                    "多頁 Kiosk：${ks.profileName}（步驟 ${ks.stepIndex}/${ks.totalSteps}） · ${ks.driftState.labelZh}",
+                    color = if (ks.driftState == DriftState.DRIFT_FALLBACK_OCR) C.GateYellow else C.ElectricCyan,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
             if (s.demo) {
-                Text("文字命中 ${s.demoCount}/6   ·   特徵點 ${s.telemetry.alignment?.inliers ?: 0}   ·   模擬角度 ${s.tiltState.tiltAngleDeg.toInt()}°",
-                    color=C.MutedLight,fontSize=14.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    PracticeScenario.entries.forEach { sc ->
+                        OutlinedButton(
+                            onClick = { viewModel.switchPracticeScenario(sc) },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                sc.labelZh.replace("3步驟", ""),
+                                fontSize = 12.sp,
+                                color = if (s.practiceScenario == sc) C.HighContrastYellow else C.PureWhite
+                            )
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    TextButton(onClick = viewModel::simulateNfcTap, modifier = Modifier.weight(1f)) {
+                        Text("模擬 NFC 秒啟", color = C.ElectricCyan, fontSize = 13.sp)
+                    }
+                    if (ks != null) {
+                        TextButton(onClick = viewModel::toggleDemoPopup, modifier = Modifier.weight(1f)) {
+                            Text(
+                                if (ks.popupSimulated) "關閉模擬彈窗" else "模擬促銷彈窗 (Drift)",
+                                color = C.GateYellow,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                }
+                Text("模式 ${s.trackingMode.labelZh} · 特徵點 ${s.telemetry.alignment?.inliers ?: 0} · 模擬角度 ${s.tiltState.tiltAngleDeg.toInt()}°",
+                    color=C.MutedLight,fontSize=13.sp)
                 if (selected != null && !s.isScanningOcr) {
                     if (s.waiting) Action("模擬點按並核對",Modifier.fillMaxWidth(),C.GateGreen,viewModel::simulateTap)
                     else Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {

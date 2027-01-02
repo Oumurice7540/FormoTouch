@@ -37,6 +37,29 @@ import kotlin.math.roundToInt
             Toast.makeText(ctx,if(success) "已匯出效能紀錄" else "寫入失敗，請另選位置",Toast.LENGTH_LONG).show()
         }
     }
+    val jsonExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    requireNotNull(ctx.contentResolver.openOutputStream(uri, "wt")).bufferedWriter(Charsets.UTF_8).use {
+                        it.write(vm.exportPriorJson())
+                    }
+                }.isSuccess
+            }
+            Toast.makeText(ctx, if (ok) "已匯出機台先驗 JSON" else "匯出失敗", Toast.LENGTH_LONG).show()
+        }
+    }
+    val jsonImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val msg = withContext(Dispatchers.IO) {
+                runCatching {
+                    val raw = requireNotNull(ctx.contentResolver.openInputStream(uri)).bufferedReader(Charsets.UTF_8).readText()
+                    vm.importPriorJson(raw)
+                }.getOrElse { "匯入失敗：JSON 格式錯誤" }
+            }
+            Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+        }
+    }
     TextButton(enabled=enabled,onClick={show=true}) {
         Text("校正與測試",color=if(enabled) C.ElectricCyan else C.MutedLight,fontSize=15.sp)
     }
@@ -52,17 +75,26 @@ import kotlin.math.roundToInt
     }
     fun value(ms:Float?)=ms?.let { "%.1f".format(it) } ?: "—"
     AlertDialog(onDismissRequest={show=false},containerColor=C.SurfaceDark,
-        title={ Text("個人校正與測試",color=C.HighContrastYellow) },
+        title={ Text("個人校正與測試 (v2.0)",color=C.HighContrastYellow) },
         text={ Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text("食指末節長度　$length 毫米",color=C.ElectricCyan,fontSize=17.sp)
             Text("用尺量食指最末端關節的彎折處到指尖。",color=C.PureWhite)
             Slider(value=length.toFloat(),onValueChange={length=it.roundToInt()},valueRange=10f..28f,steps=17,
                 modifier=Modifier.semantics { contentDescription="食指末節長度，毫米" })
-            Text("指尖懸空上限　$height 毫米",color=C.ElectricCyan,fontSize=17.sp)
-            Text("填入靠近時可能離面板最遠的距離。若不確定，保留預設值。低估距離可能使落點偏移。",color=C.PureWhite)
-            Slider(value=height.toFloat(),onValueChange={height=it.roundToInt()},valueRange=10f..35f,steps=24,
+            Text("指尖安全懸空上限　$height 毫米",color=C.ElectricCyan,fontSize=17.sp)
+            Text("支援 30–50 mm 高空完成 XY 對準後再垂直輕點（或先靠非觸控邊框作物理支點），大幅減少電容屏誤觸。",color=C.PureWhite)
+            Slider(value=height.toFloat(),onValueChange={height=it.roundToInt()},valueRange=10f..50f,steps=39,
                 modifier=Modifier.semantics { contentDescription="指尖懸空上限，毫米" })
-            TextButton(onClick={length=16;height=20}) { Text("恢復預設值",color=C.ElectricCyan) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick={length=16;height=40}) { Text("3–5cm 高空(40mm)",color=C.HighContrastYellow) }
+                TextButton(onClick={length=16;height=20}) { Text("標準(20mm)",color=C.ElectricCyan) }
+            }
+            HorizontalDivider()
+            Text("機台語意先驗記憶庫（免雲端後台）",color=C.HighContrastYellow,fontSize=17.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick={ jsonExporter.launch("FormoTouch-kiosk-prior.json") }) { Text("匯出先驗 JSON") }
+                OutlinedButton(onClick={ jsonImporter.launch(arrayOf("application/json", "text/*")) }) { Text("匯入 JSON", color=C.ElectricCyan) }
+            }
             HorizontalDivider()
             Text("本次相機測試　${report.count} 幀",color=C.HighContrastYellow,fontSize=17.sp)
             Text("手部推論中位數 ${value(report.handMedian)} ms\n手部推論 P95  ${value(report.handP95)} ms\n分析到繪圖 P95  ${value(report.drawP95)} ms\n定位成功 ${report.tracked} / ${report.attempts} 幀\n重新找回 ${report.recoveries} 次",color=C.PureWhite)

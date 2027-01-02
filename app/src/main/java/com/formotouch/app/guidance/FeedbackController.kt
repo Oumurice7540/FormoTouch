@@ -2,6 +2,8 @@ package com.formotouch.app.guidance
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.media.SoundPool
 import android.os.Build
 import android.os.VibrationEffect
@@ -10,6 +12,7 @@ import android.os.VibratorManager
 import android.speech.tts.TextToSpeech
 import android.util.Log
 import com.formotouch.app.R
+import com.formotouch.app.model.AudioRoutingMode
 import java.util.Locale
 
 /**
@@ -38,6 +41,35 @@ class FeedbackController(context: Context) {
     private var beepLoaded = false
     @Volatile
     private var dingLoaded = false
+
+    private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+
+    @Volatile
+    var routingMode: AudioRoutingMode = AudioRoutingMode.EARPIECE_FIRST
+
+    fun isHeadsetConnected(): Boolean {
+        val manager = audioManager ?: return false
+        val outputs = manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        return outputs.any { dev ->
+            when (dev.type) {
+                AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                AudioDeviceInfo.TYPE_USB_HEADSET,
+                AudioDeviceInfo.TYPE_HEARING_AID -> true
+                else -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    (dev.type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                        dev.type == AudioDeviceInfo.TYPE_BLE_BROADCAST)
+            }
+        }
+    }
+
+    private fun audioAllowed(): Boolean = when (routingMode) {
+        AudioRoutingMode.HAPTIC_ONLY -> false
+        AudioRoutingMode.SPEAKER_ALLOWED -> true
+        AudioRoutingMode.EARPIECE_FIRST -> isHeadsetConnected()
+    }
 
     private val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         val manager = appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
@@ -143,7 +175,7 @@ class FeedbackController(context: Context) {
     }
 
     private fun speak(text: String, flush: Boolean) {
-        if (!isTtsReady || text.isBlank()) return
+        if (!isTtsReady || text.isBlank() || !audioAllowed()) return
         val queueMode = if (flush) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
         tts?.speak(text, queueMode, null, "formotouch_${System.nanoTime()}")
     }
@@ -155,14 +187,14 @@ class FeedbackController(context: Context) {
     }
 
     private fun playRadarBeep(rate: Float, volume: Float) {
-        if (!beepLoaded || beepSoundId == 0) return
+        if (!beepLoaded || beepSoundId == 0 || !audioAllowed()) return
         val safeRate = rate.coerceIn(0.5f, 2.0f)
         val safeVol = volume.coerceIn(0.1f, 1.0f)
         stream = soundPool.play(beepSoundId, safeVol, safeVol, 1, 0, safeRate)
     }
 
     private fun playLockChime() {
-        if (!dingLoaded || dingSoundId == 0) return
+        if (!dingLoaded || dingSoundId == 0 || !audioAllowed()) return
         stream = soundPool.play(dingSoundId, 1.0f, 1.0f, 2, 0, 1.0f)
     }
 

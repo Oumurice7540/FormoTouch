@@ -66,7 +66,7 @@ class GuidanceEngine {
         const val HAND_LOST_GRACE_MS = 550L
 
         const val REALIGN_PHRASE = "手機稍微回正"
-        const val LOCKED_PHRASE = "到了，請輕點"
+        const val LOCKED_PHRASE = "到了，請垂直輕點"
     }
 
     private var previousTime: Long? = null

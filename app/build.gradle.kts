@@ -16,8 +16,8 @@ android {
             abiFilters += "arm64-v8a"
             if (!project.hasProperty("phoneOnly")) abiFilters += "x86_64"
         }
-        versionCode = 6
-        versionName = "1.5.0"
+        versionCode = 7
+        versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -25,9 +25,9 @@ object Parallax {
         val z=sqrt((1f-n.x*n.x-n.y*n.y).coerceAtLeast(0f))
         val x=(p.x-.5f)*w/focalPx
         val y=(p.y-.5f)*h/focalPx
-        // Project both ends of the hover interval. Perspective division
-        // makes their midpoint slightly different from half the 3D height.
-        val cm=hoverMm.coerceIn(10,35)*.1f
+        // Project both ends of the hover interval (10..50 mm, supporting 3-5 cm safe hover XY alignment).
+        // Perspective division makes their midpoint slightly different from half the 3D height.
+        val cm=hoverMm.coerceIn(10,50)*.1f
         val t=cm/(cmPerPx+cm*z/focalPx)
         val dx=(n.x-z*x)*t/w
         val dy=(n.y-z*y)*t/h

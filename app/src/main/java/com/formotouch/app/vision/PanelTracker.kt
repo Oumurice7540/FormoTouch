@@ -57,10 +57,20 @@ class PanelTracker(
     private var lastSearch=0L
     private var vertical=false
     @Volatile private var reference: Features? = null
-    val active get()=reference!=null
+    private var priorButtons: List<PanelButtonTarget> = emptyList()
+    private var priorCornerIds: List<Int> = listOf(0, 1, 2, 3)
+    private var lastFiducialCorners: Map<Int, NormalizedPoint> = emptyMap()
+    val active get() = reference != null || priorButtons.isNotEmpty()
     @Volatile var revision=0L
         private set
     private var buttons = emptyList<PanelButtonTarget>()
+
+    @Synchronized fun setPrior(targets: List<PanelButtonTarget>, cornerIds: List<Int> = listOf(0, 1, 2, 3)) {
+        revision++
+        priorButtons = targets
+        priorCornerIds = if (cornerIds.size == 4) cornerIds else listOf(0, 1, 2, 3)
+        lastFiducialCorners = emptyMap()
+    }
     private class Features(val gray: Mat, val handMask: Mat) {
         val desc = Mat()
         var points = emptyArray<KeyPoint>()
@@ -85,6 +95,8 @@ class PanelTracker(
         reference?.release()
         reference = null
         buttons = emptyList()
+        priorButtons = emptyList()
+        lastFiducialCorners = emptyMap()
     }
     private fun extract(image: Bitmap): Features {
         val rgba = Mat()
@@ -182,7 +194,8 @@ class PanelTracker(
     fun track(bitmap: Bitmap, finger: FingerTrackingResult) = trackFrame(bitmap) { finger }
 
     @Synchronized fun trackFrame(bitmap: Bitmap, viewpoint:NormalizedPoint?=null, hand: () -> FingerTrackingResult): AlignmentResult? {
-        val base = reference ?: return null
+        val base = reference
+        if (base == null && priorButtons.isEmpty()) return null
         normal=viewpoint
         val previous=hint
         // Discard on any failure. The previous pose only initializes a new search.
@@ -192,6 +205,25 @@ class PanelTracker(
         return try {
             val frame = extract(bitmap)
             try {
+                // Dual-mode priority: try FormoTag 4-corner micro-fiducial interpolation first (< 2 mm error)
+                val activeTargets = if (priorButtons.isNotEmpty()) priorButtons else buttons
+                if (available && activeTargets.isNotEmpty()) {
+                    val (match, updatedCorners) = FiducialTracker.detectFromGray(
+                        frame.gray,
+                        priorCornerIds,
+                        lastFiducialCorners
+                    )
+                    if (updatedCorners.isNotEmpty()) lastFiducialCorners = updatedCorners
+                    if (match != null) {
+                        return FiducialTracker.projectTargets(
+                            activeTargets,
+                            match.homography,
+                            match.cornersDetected,
+                            match.residualPx
+                        )
+                    }
+                }
+                if (base == null) return AlignmentResult(issue = "未偵測到四角微標記，請點「掃描面板」改用無標記保底模式")
                 if (base.height != frame.height) return failed()
                 fun applyMask() {
                     val points=hand().landmarks

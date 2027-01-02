@@ -1,4 +1,4 @@
-# 指界 FormoTouch｜離線自適應無障礙觸控導引系統
+# 指界 FormoTouch v2.0｜動態多頁 Kiosk＋FormoTag 雙模無障礙觸控導引系統
 
 ![Android](https://img.shields.io/badge/Android-API%2029%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?logo=kotlin&logoColor=white)
@@ -8,7 +8,25 @@
 ![OpenCV](https://img.shields.io/badge/OpenCV-4.10.0-5C3EE8?logo=opencv&logoColor=white)
 ![ML Kit](https://img.shields.io/badge/ML%20Kit-Chinese%20OCR%20v2-F4B400)
 ![Offline](https://img.shields.io/badge/Offline-100%25%20On--Device-006955)
-![Version](https://img.shields.io/badge/Version-1.5.0%20(versionCode%206)-1E88E5)
+![Version](https://img.shields.io/badge/Version-2.0.0%20(versionCode%207)-1E88E5)
+
+## v2.0 育秀盃定案升級重點（動態多頁 Kiosk＋FormoTag 雙模）
+
+1. **主戰場升級（打贏 10 元凸點貼紙）**：聚焦凸點貼紙完全失效的**動態多頁全平面觸控 Kiosk**（醫院非交易報到取號機、連鎖餐飲點餐機），內建 3 步驟多頁先驗與 [output/KioskPractice.html](output/KioskPractice.html)（含真實 OpenCV `DICT_4X4_50` 四角微定位角標與一鍵突發彈窗）。
+2. **FormoTag 雙模架構（有標記拉滿精度、無標記保底運作）**：
+   - **NFC 秒啟入口**（`formotouch://kiosk/<id>`）：靠卡離線載入機台語意先驗 JSON（仍強制維持零 `INTERNET` 權限）。
+   - **四角微定位角標 6DoF 內插（`FiducialTracker.kt`）**：以四點內插消滅單點外推誤差（`< 2 mm`），手部遮擋 1–2 角仍可維持鎖定；無貼紙機台自動無縫降級回 `PanelTracker` 無標記追蹤。
+3. **50ms 語意先驗＋即時 Drift Check（`DriftChecker.kt`）**：進頁時快速核對預期文字，遇菜單改版或突發促銷彈窗（如「加購 39 元薯條」）立即偵測 Drift 並降級即時本地 OCR 重定位。
+4. **人因與社交體感升級**：指尖安全懸空上限擴充至 **30–50 mm**（高空完成 XY 對準，聽到「到了，請垂直輕點」再落下）；新增 **藍牙／骨傳導耳機優先音訊分流**（未接耳機時可自動切低干擾／純震動）與本機先驗 JSON 匯入／匯出記憶庫。
+
+### 國際競品防禦與商業模式定位
+
+| 比較項目 | 10 元凸點貼紙 | Apple Point and Speak | 西班牙 NaviLens | **指界 FormoTouch v2.0** |
+| :--- | :--- | :--- | :--- | :--- |
+| 適用場域 | 固定單頁家電 | 需高價 LiDAR iPhone Pro | 10m → 1m 找尋機台位置 | **30cm → 0cm 動態多頁觸控操作閉環**（與 NaviLens 上下游互補） |
+| 導引方式 | 實體摸索 | 被動「指到哪唸到哪」（易誤觸電容屏） | 遠距靜態標牌播報 | **主動四區段導引＋高風險鍵紅區攔截＋四態狀態核對** |
+| 動態彈窗／斜拍 | 無法應對翻頁 | 依賴 LiDAR 感測 | 不適用動態螢幕 | **四角微標記內插＋50ms Drift Check＋無標記保底** |
+| 商業落地 | 一次性小物 | 綁定高價蘋果生態 | 市政／場館採購 | **B2B2G Kiosk 系統整合商標案無障礙授權（SI）＋企業 ESG 專案包** |
 
 > **FormoTouch — Offline Adaptive Touch Guidance for Flat Appliance Panels**
 >
